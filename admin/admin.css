@@ -108,3 +108,26 @@ form > .primary{width:100%}
 }
 
 @media (max-width:420px){.brand{font-size:15px}.brand small{display:none}.bar-acts .ghost,.bar-acts button{padding:0 10px;font-size:13px}}
+
+/* Tournament registrations */
+.item.tour-admin{grid-template-columns:1fr}
+.item.tour-admin .acts{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}
+.item.tour-admin .acts .icon{grid-column:span 2}
+.regs{grid-column:1/-1;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
+.regs-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.regs h4{margin:0;font:700 15px var(--disp)}
+.reg-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.reg{display:grid;grid-template-columns:1fr;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#0a110c}
+.reg.off{opacity:.6}
+.reg .meta a{display:inline-flex;align-items:center;min-height:32px}
+.reg-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.reg-acts button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:#0d1410;color:var(--text);font:600 12.5px var(--sans)}
+.reg-acts .del{color:var(--bad);border-color:#5a2a24}
+@media (min-width:640px){
+  .item.tour-admin{grid-template-columns:1fr}
+  .item.tour-admin .acts{display:flex;flex-wrap:wrap;justify-content:flex-start}
+  .item.tour-admin .acts .icon{grid-column:auto}
+  .reg{grid-template-columns:1fr auto;align-items:center}
+  .reg-acts{display:flex}
+  .reg-acts button{padding:0 12px}
+}

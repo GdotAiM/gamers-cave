@@ -35,7 +35,7 @@ More admin screens: [Details](docs/screenshots/admin-details.jpg), [Photos](docs
 
 ## Backend
 Supabase project shared with another site, but Gamers Cave uses only its own objects:
-- Tables: `gc_settings`, `gc_games`, `gc_combos`, `gc_membership`, `gc_tournaments`, `gc_photos`, `gc_admins`. All have row-level security.
+- Tables: `gc_settings`, `gc_games`, `gc_combos`, `gc_membership`, `gc_tournaments`, `gc_photos`, `gc_admins`, `gc_registrations`. All have row-level security. Tournament registration uses `gc_register` and `gc_tournament_spots` (see `supabase/registrations.sql`); the public cannot read registrations directly.
 - Public visitors can read published rows only. Writes need `gc_private.is_gc_admin()` (security definer, fixed search_path, in a schema that isn't exposed to the API).
 - Storage bucket `gamers-cave`: public read, Gamers Cave admins only for writes, 5 MB limit, image/webp, image/jpeg, image/png.
 
@@ -49,4 +49,4 @@ python3 -m http.server 8822 --bind 127.0.0.1
 ## Before go-live
 - The admin redirect URLs listed in `ADMIN.md` must be in the Supabase dashboard.
 - Remove the `noindex` tags once the site is approved.
-- Still to confirm with the owner: social media, age policy, tournament details, what points are for, Tekken 7 and Skate prices, and the Google Maps pin.
+- Still to confirm with the owner: social media, age policy, what points are for, Tekken 7 and Skate prices, and the Google Maps pin.

@@ -13,7 +13,7 @@
     ["games", "gc_games?select=title,category,price,points,unit_label,tag,provisional,sort_order,created_at&published=eq.true&order=sort_order.asc,created_at.asc"],
     ["combos", "gc_combos?select=name,description,snack_price,drink_price,sort_order,created_at&published=eq.true&order=sort_order.asc,created_at.asc"],
     ["membership", "gc_membership?select=*&id=eq.1"],
-    ["tournaments", "gc_tournaments?select=title,game,starts_at,entry_fee,prize,status,sort_order,created_at&published=eq.true&order=sort_order.asc,starts_at.asc.nullslast,created_at.asc"],
+    ["tournaments", "gc_tournaments?select=id,title,game,event_date,format,starts_at,entry_fee,prize,status,max_players,registration_open,sort_order,created_at&published=eq.true&order=sort_order.asc,starts_at.asc.nullslast,created_at.asc"],
     ["photos", "gc_photos?select=image_path,caption,alt,width,height,sort_order,created_at&published=eq.true&order=sort_order.asc,created_at.asc"]
   ];
 
@@ -68,7 +68,7 @@
       combos: res.combos.map(function (c) { return { name: c.name, includes: c.description || "", doritos: num(c.snack_price), switch: num(c.drink_price) }; }),
       membership: { name: m.name, price: num(m.price), period: m.period, rules: m.rules || [] },
       tournaments: res.tournaments.map(function (t) {
-        return { title: t.title, game: t.game, startsAt: t.starts_at, entryFee: num(t.entry_fee), prize: t.prize, status: t.status };
+        return { id: t.id, title: t.title, game: t.game, eventDate: t.event_date, format: t.format, startsAt: t.starts_at, entryFee: num(t.entry_fee), prize: t.prize, status: t.status, maxPlayers: t.max_players, registrationOpen: t.registration_open };
       }),
       photos: res.photos.map(function (p) { return { src: photoUrl(p.image_path), caption: p.caption, alt: p.alt, width: p.width, height: p.height }; })
     };

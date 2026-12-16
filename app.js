@@ -140,30 +140,9 @@
       }
     }
 
-    // Tournaments: list published ones when there are any, otherwise keep "coming soon".
-    var tl = $("tour-list");
-    if (tl && D.tournaments) {
-      var sec = document.querySelector("#tournaments .tour");
-      if (D.tournaments.length) {
-        tl.innerHTML = D.tournaments.map(function (t) {
-          var when = "";
-          if (t.startsAt) {
-            try { when = new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t.startsAt)) + " SAST"; } catch (e) { when = ""; }
-          }
-          var meta = [];
-          if (t.game) meta.push(esc(t.game));
-          if (when) meta.push(esc(when));
-          if (t.entryFee != null) meta.push("Entry " + rand(t.entryFee));
-          if (t.prize) meta.push("Prize: " + esc(t.prize));
-          return '<li class="tour-item' + (t.status === "closed" ? " is-closed" : "") + '"><h3>' + esc(t.title) + '</h3>' +
-            (meta.length ? '<p>' + meta.join(" · ") + '</p>' : '') +
-            '<span class="badge' + (t.status === "closed" ? " badge-closed" : "") + '">' + (t.status === "closed" ? "Closed" : "Upcoming") + '</span></li>';
-        }).join("");
-        tl.hidden = false; if (sec) sec.classList.add("has-list");
-      } else { tl.hidden = true; tl.innerHTML = ""; if (sec) sec.classList.remove("has-list"); }
-    }
+    // Tournaments are rendered by tournaments.js (cards, spots counter and registration form).
 
-    // Photos
+        // Photos
     var gal = document.querySelector("#setup .gallery");
     if (gal && D.photos && D.photos.length) {
       gal.innerHTML = D.photos.map(function (p) {

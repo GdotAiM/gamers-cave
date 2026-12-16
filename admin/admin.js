@@ -86,7 +86,7 @@
   function tabFromHash() { const h = location.hash.replace('#', ''); const t = tabs.find(x => x.id === 'tab-' + h); if (t) selectTab(t); }
 
   // ---------- data ----------
-  const D = { settings: null, games: [], combos: [], membership: null, tournaments: [], photos: [] };
+  const D = { settings: null, games: [], combos: [], membership: null, tournaments: [], photos: [], registrations: [] };
   async function loadAll() {
     const res = await Promise.all([
       sb.from('gc_settings').select('*').eq('id', 1).maybeSingle(),
@@ -94,12 +94,14 @@
       sb.from('gc_combos').select('*').order('sort_order').order('created_at'),
       sb.from('gc_membership').select('*').eq('id', 1).maybeSingle(),
       sb.from('gc_tournaments').select('*').order('sort_order').order('created_at'),
-      sb.from('gc_photos').select('*').order('sort_order').order('created_at')
+      sb.from('gc_photos').select('*').order('sort_order').order('created_at'),
+      sb.from('gc_registrations').select('*').order('created_at')
     ]);
     const bad = res.find(r => r.error);
-    if (bad) { toast('err', 'Could not load the data: ' + errText(bad.error), true); return; }
+    if (res.slice(0, 6).find(r => r.error)) { toast('err', 'Could not load the data: ' + errText(res.slice(0, 6).find(r => r.error).error), true); return; }
+    if (res[6].error) toast('err', 'Could not load registrations: ' + errText(res[6].error), true);
     D.settings = res[0].data; D.games = res[1].data || []; D.combos = res[2].data || [];
-    D.membership = res[3].data; D.tournaments = res[4].data || []; D.photos = res[5].data || [];
+    D.membership = res[3].data; D.tournaments = res[4].data || []; D.photos = res[5].data || []; D.registrations = res[6].data || [];
     fillSettings(); renderGames(); renderCombos(); fillMembership(); renderTournaments(); renderPhotos();
     tabFromHash();
   }
@@ -288,18 +290,60 @@
   // datetime-local <-> ISO, always in SAST (UTC+2, no daylight saving)
   const toLocalInput = iso => { if (!iso) return ''; const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return d.toISOString().slice(0, 16); };
   const fromLocalInput = v => (v ? new Date(v + ':00+02:00').toISOString() : null);
+  const fmtDay = d => { if (!d) return ''; try { return new Intl.DateTimeFormat('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d + 'T12:00:00+02:00')); } catch (e) { return d; } };
+  const fmtShort = iso => { try { return new Intl.DateTimeFormat('en-ZA', { timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) + ' SAST'; } catch (e) { return ''; } };
+  const regsFor = tid => D.registrations.filter(r => r.tournament_id === tid);
+  const waDigits = p => String(p || '').replace(/[^0-9]/g, '');
+  function regState(t) {
+    if (t.status === 'closed' || t.registration_open === false) return 'closed';
+    if (t.starts_at && Date.now() >= new Date(t.starts_at).getTime()) return 'closed';
+    return 'open';
+  }
   function renderTournaments() {
-    $('#t-list').innerHTML = D.tournaments.map((t, i) => '<li class="item' + (t.published ? '' : ' off') + '">' +
-      '<div class="item-main"><h3>' + esc(t.title) + '</h3><p class="meta">' + [t.game, fmtWhen(t.starts_at), t.entry_fee != null ? 'Entry ' + money(t.entry_fee) : '', t.prize ? 'Prize: ' + t.prize : ''].filter(Boolean).map(esc).join(' · ') + '</p>' +
-      '<span class="badge' + (t.status === 'closed' ? ' closed' : '') + '">' + (t.status === 'closed' ? 'Closed' : 'Upcoming') + '</span>' + (t.published ? '' : ' <span class="badge">Hidden</span>') + '</div>' +
-      '<div class="acts">' + moveButtons(i, D.tournaments.length, 'tournaments') +
+    $('#t-list').innerHTML = D.tournaments.map((t, i) => {
+      const regs = regsFor(t.id), active = regs.filter(r => r.status === 'registered').length, max = t.max_players || 8;
+      const when = t.starts_at ? fmtWhen(t.starts_at) : (t.event_date ? fmtDay(t.event_date) + ' · start time not set' : '');
+      return '<li class="item tour-admin' + (t.published ? '' : ' off') + '">' +
+      '<div class="item-main"><h3>' + esc(t.title) + '</h3><p class="meta">' + [t.game, t.format, when, t.entry_fee != null ? 'Entry ' + money(t.entry_fee) : 'Entry fee not set', t.prize ? 'Prize: ' + t.prize : 'Prize not set'].filter(Boolean).map(esc).join(' · ') + '</p>' +
+      '<span class="badge' + (t.status === 'closed' ? ' closed' : '') + '">' + (t.status === 'closed' ? 'Closed' : 'Upcoming') + '</span>' + (t.published ? '' : ' <span class="badge">Hidden</span>') +
+      ' <span class="badge' + (regState(t) === 'closed' ? ' closed' : '') + '">' + (regState(t) === 'closed' ? 'Registration closed' : 'Registration open') + '</span>' +
+      ' <span class="badge">' + active + ' of ' + max + ' registered</span></div>' +
+      '<div class="acts t-acts">' + moveButtons(i, D.tournaments.length, 'tournaments') +
       '<button type="button" data-act="edit" data-kind="tournaments" data-i="' + i + '">Edit</button>' +
+      '<button type="button" data-act="regtoggle" data-kind="tournaments" data-i="' + i + '">' + (t.registration_open === false ? 'Open registration' : 'Close registration') + '</button>' +
       '<button type="button" data-act="close" data-kind="tournaments" data-i="' + i + '">' + (t.status === 'closed' ? 'Reopen' : 'Close') + '</button>' +
       '<button type="button" data-act="toggle" data-kind="tournaments" data-i="' + i + '">' + (t.published ? 'Hide' : 'Publish') + '</button>' +
-      '<button type="button" class="del" data-act="del" data-kind="tournaments" data-i="' + i + '">Delete</button></div></li>').join('') || '<li class="muted">No tournaments yet. The website shows "coming soon".</li>';
+      '<button type="button" class="del" data-act="del" data-kind="tournaments" data-i="' + i + '">Delete</button></div>' +
+      '<div class="regs"><div class="regs-head"><h4>Registrations (' + regs.length + ')</h4>' +
+      '<button type="button" class="ghost small-btn" data-act="csv" data-kind="tournaments" data-i="' + i + '"' + (regs.length ? '' : ' disabled') + '>Export CSV</button></div>' +
+      (regs.length ? '<ul class="reg-list">' + regs.map(r => '<li class="reg' + (r.status !== 'registered' ? ' off' : '') + '">' +
+        '<div class="reg-main"><b>' + esc(r.player_name) + '</b>' + (r.gamer_tag ? ' <span class="meta">(' + esc(r.gamer_tag) + ')</span>' : '') +
+        '<div class="meta"><a href="https://wa.me/' + esc(waDigits(r.whatsapp)) + '" target="_blank" rel="noopener">' + esc(r.whatsapp) + '</a> · ' + esc(fmtShort(r.created_at)) + (r.status !== 'registered' ? ' · ' + esc(r.status) : '') + '</div></div>' +
+        '<div class="reg-acts">' +
+        (r.status === 'cancelled' ? '<button type="button" data-reg="restore" data-id="' + esc(r.id) + '">Restore</button>' : '<button type="button" data-reg="cancel" data-id="' + esc(r.id) + '">Mark cancelled</button>') +
+        '<button type="button" class="del" data-reg="delete" data-id="' + esc(r.id) + '">Delete</button></div></li>').join('') + '</ul>'
+        : '<p class="muted small">No registrations yet.</p>') + '</div></li>';
+    }).join('') || '<li class="muted">No tournaments yet. The website shows "coming soon".</li>';
+  }
+  async function reloadRegistrations() {
+    const { data, error } = await sb.from('gc_registrations').select('*').order('created_at');
+    if (error) { toast('err', 'Could not reload registrations: ' + errText(error), true); return; }
+    D.registrations = data || []; renderTournaments();
+  }
+  function exportCsv(t) {
+    const regs = regsFor(t.id);
+    const cell = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) || /^[=+\-@]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const rows = [['Spot', 'Name', 'Gamer tag', 'WhatsApp', 'Status', 'Registered at (SAST)', 'Consent']];
+    let spot = 0;
+    regs.forEach(r => { if (r.status === 'registered') spot++; rows.push([r.status === 'registered' ? spot : '', r.player_name, r.gamer_tag || '', r.whatsapp, r.status, fmtShort(r.created_at), r.consent ? 'yes' : 'no']); });
+    const csv = '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = (t.title || 'tournament').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-registrations.csv';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('ok', 'CSV exported.');
   }
   function tourForm(t) {
-    t = t || { title: '', game: '', starts_at: null, entry_fee: null, prize: '', status: 'upcoming', published: false };
+    t = t || { title: '', game: '', starts_at: null, entry_fee: null, prize: '', status: 'upcoming', published: false, event_date: null, format: '', max_players: 8, registration_open: true };
     const f = $('#t-form'); f.dataset.id = t.id || '';
     f.innerHTML = '<h3>' + (t.id ? 'Edit tournament' : 'Add tournament') + '</h3>' +
       '<label for="tf-title">Title</label><input id="tf-title" maxlength="120" value="' + esc(t.title) + '">' +
@@ -307,6 +351,10 @@
       '<div><label for="tf-when">Date and time (SAST)</label><input id="tf-when" type="datetime-local" value="' + toLocalInput(t.starts_at) + '"></div></div>' +
       '<div class="row2"><div><label for="tf-fee">Entry fee (R)</label><input id="tf-fee" type="number" min="0" step="1" inputmode="decimal" value="' + esc(t.entry_fee ?? '') + '"></div>' +
       '<div><label for="tf-prize">Prize</label><input id="tf-prize" maxlength="200" value="' + esc(t.prize || '') + '"></div></div>' +
+      '<div class="row2"><div><label for="tf-date">Date <span class="opt">(if no start time yet)</span></label><input id="tf-date" type="date" value="' + esc(t.event_date || '') + '"></div>' +
+      '<div><label for="tf-format">Format <span class="opt">(e.g. 8 players, knockout)</span></label><input id="tf-format" maxlength="60" value="' + esc(t.format || '') + '"></div></div>' +
+      '<div class="row2"><div><label for="tf-max">Max players</label><input id="tf-max" type="number" min="1" max="256" step="1" inputmode="numeric" value="' + esc(t.max_players || 8) + '"></div>' +
+      '<div><label class="check" style="margin-top:34px"><input type="checkbox" id="tf-regopen"' + (t.registration_open === false ? '' : ' checked') + '> Registration open</label></div></div>' +
       '<label for="tf-status">Status</label><select id="tf-status"><option value="upcoming"' + (t.status !== 'closed' ? ' selected' : '') + '>Upcoming</option><option value="closed"' + (t.status === 'closed' ? ' selected' : '') + '>Closed</option></select>' +
       '<label class="check"><input type="checkbox" id="tf-pub"' + (t.published ? ' checked' : '') + '> Show on the website</label>' +
       '<div class="form-acts"><button class="primary" type="submit">Save tournament</button><button class="ghost" type="button" data-cancel="t-form">Cancel</button></div>';
@@ -319,7 +367,11 @@
     const title = $('#tf-title').value.trim(), fee = num($('#tf-fee').value);
     if (!title) { toast('err', 'Enter a title.'); return; }
     if (fee !== null && fee < 0) { toast('err', 'Entry fee must be 0 or more.'); return; }
-    const row = { title, game: $('#tf-game').value.trim() || null, starts_at: fromLocalInput($('#tf-when').value), entry_fee: fee, prize: $('#tf-prize').value.trim() || null, status: $('#tf-status').value, published: $('#tf-pub').checked };
+    const maxP = parseInt($('#tf-max').value, 10);
+    if (!(maxP >= 1 && maxP <= 256)) { toast('err', 'Max players must be between 1 and 256.'); return; }
+    const starts = fromLocalInput($('#tf-when').value);
+    const row = { title, game: $('#tf-game').value.trim() || null, starts_at: starts, entry_fee: fee, prize: $('#tf-prize').value.trim() || null, status: $('#tf-status').value, published: $('#tf-pub').checked,
+      event_date: starts ? new Date(new Date(starts).getTime() + 2 * 3600e3).toISOString().slice(0, 10) : ($('#tf-date').value || null), format: $('#tf-format').value.trim() || null, max_players: maxP, registration_open: $('#tf-regopen').checked };
     const btn = f.querySelector('button[type=submit]'); busy(btn, true);
     let error;
     if (id) ({ error } = await sb.from('gc_tournaments').update(row).eq('id', id));
@@ -399,6 +451,23 @@
     photos: { table: 'gc_photos', list: () => D.photos, reload: reloadPhotos, label: p => p.caption || 'this photo', noun: 'photo' }
   };
   document.addEventListener('click', async e => {
+    const rb = e.target.closest('[data-reg]');
+    if (rb) {
+      const r = D.registrations.find(x => x.id === rb.dataset.id); if (!r) return;
+      const what = rb.dataset.reg;
+      if (what === 'delete') {
+        if (!confirm('Delete the registration for "' + r.player_name + '"? This cannot be undone.')) return;
+        const { error } = await sb.from('gc_registrations').delete().eq('id', r.id);
+        if (error) { toast('err', 'Could not delete: ' + errText(error), true); return; }
+        await reloadRegistrations(); toast('ok', 'Deleted the registration for ' + r.player_name + '.'); return;
+      }
+      const status = what === 'restore' ? 'registered' : 'cancelled';
+      if (status === 'cancelled' && !confirm('Mark "' + r.player_name + '" as cancelled? Their spot becomes free.')) return;
+      const { error } = await sb.from('gc_registrations').update({ status }).eq('id', r.id);
+      if (error) { toast('err', 'Could not update: ' + errText(error) + (/duplicate|unique/i.test(error.message || '') ? ' (this number already has an active registration)' : ''), true); return; }
+      await reloadRegistrations(); toast('ok', (status === 'cancelled' ? 'Cancelled ' : 'Restored ') + r.player_name + '.');
+      return;
+    }
     const cancel = e.target.closest('[data-cancel]');
     if (cancel) { $('#' + cancel.dataset.cancel).hidden = true; return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -412,6 +481,14 @@
       await K.reload(); toast('ok', (row.published ? 'Hidden from' : 'Now shown on') + ' the website: ' + K.label(row) + '.');
       return;
     }
+    if (act === 'regtoggle') {
+      const open = row.registration_open === false;
+      const { error } = await sb.from('gc_tournaments').update({ registration_open: open }).eq('id', row.id);
+      if (error) { toast('err', 'Could not update registration: ' + errText(error), true); return; }
+      await reloadTournaments(); toast('ok', 'Registration ' + (open ? 'opened' : 'closed') + ' for ' + row.title + '.');
+      return;
+    }
+    if (act === 'csv') { exportCsv(row); return; }
     if (act === 'close') {
       const next = row.status === 'closed' ? 'upcoming' : 'closed';
       const { error } = await sb.from('gc_tournaments').update({ status: next }).eq('id', row.id);
